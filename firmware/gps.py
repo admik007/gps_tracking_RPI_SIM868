@@ -88,7 +88,7 @@ class GPS:
             try:
                 uart = modem.gsm_module
                 start = time.ticks_ms()
-                while time.ticks_diff(time.ticks_ms(), start) < 400:
+                while time.ticks_diff(time.ticks_ms(), start) < 1800:
                     if uart.any():
                         chunk = uart.read()
                         if chunk:
