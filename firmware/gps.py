@@ -71,12 +71,33 @@ class GPS:
                 time.ticks_diff(now, self.last_poll_ticks) < self.POLL_INTERVAL_MS):
             return self.point
         self.last_poll_ticks = now
+        response_text = ""
         try:
             response = modem.send_at_get_response("AT+CGNSINF", "OK", 3500)
-            self.parse_cgnsinf(response.decode("utf-8", "ignore"))
+            response_text = response.decode("utf-8", "ignore")
+            self.parse_cgnsinf(response_text)
         except Exception as e:
             print("SIM868 GNSS read error:", e)
             self.point["valid"] = False
+
+        # On some SIM868 firmware CGNSINF reports fix=0 while NMEA is valid.
+        # Collect NMEA sentences already buffered or arriving immediately after
+        # the AT response, then use a matching valid GGA + RMC pair.
+        if not self.point["valid"]:
+            nmea_text = response_text
+            try:
+                uart = modem.gsm_module
+                start = time.ticks_ms()
+                while time.ticks_diff(time.ticks_ms(), start) < 400:
+                    if uart.any():
+                        chunk = uart.read()
+                        if chunk:
+                            nmea_text += chunk.decode("utf-8", "ignore")
+                    else:
+                        time.sleep_ms(10)
+                self.parse_nmea(nmea_text)
+            except Exception as e:
+                print("SIM868 NMEA read error:", e)
         return self.point
 
     def parse_cgnsinf(self, response):
@@ -90,10 +111,12 @@ class GPS:
                 return
             fix_valid = fields[1].strip() == "1"
             stamp = fields[2].strip()
-            if len(stamp) >= 14 and stamp[:14].isdigit():
+            stamp_valid = (len(stamp) >= 14 and stamp[:14].isdigit()
+                           and 2022 <= int(stamp[:4]) <= 2099)
+            if stamp_valid:
                 self.point["date"] = stamp[6:8] + stamp[4:6] + stamp[2:4]
-                self.point["ts"] = stamp[8:10] + stamp[10:12] + stamp[12:14] + ".000"
-                self.sync_rtc(stamp)
+                self.point["ts"] = stamp[8:14] + ".000"
+                self.sync_rtc(stamp[:14])
             self.point["valid"] = fix_valid
             if not fix_valid:
                 return
@@ -115,6 +138,83 @@ class GPS:
                 self.point["valid"] = False
             return
         self.point["valid"] = False
+
+    @staticmethod
+    def nmea_coordinate(value, hemisphere, degree_digits):
+        if not value or hemisphere not in ("N", "S", "E", "W"):
+            raise ValueError("invalid NMEA coordinate")
+        degrees = int(value[:degree_digits])
+        minutes = float(value[degree_digits:])
+        result = degrees + minutes / 60.0
+        if hemisphere in ("S", "W"):
+            result = -result
+        limit = 90 if hemisphere in ("N", "S") else 180
+        if not (0 <= degrees <= limit and 0 <= minutes < 60 and abs(result) <= limit):
+            raise ValueError("NMEA coordinate out of range")
+        return result
+
+    def parse_nmea(self, response):
+        gga = None
+        rmc = None
+        for raw_line in response.splitlines():
+            line = raw_line.strip()
+            if not line.startswith("$") or "," not in line:
+                continue
+            fields = line.split(",")
+            sentence = fields[0][-3:]
+            if sentence == "GGA" and len(fields) >= 10:
+                gga = fields
+            elif sentence == "RMC" and len(fields) >= 10:
+                rmc = fields
+
+        # Require valid GGA quality and active RMC status at the same UTC second.
+        if gga is None or rmc is None or rmc[2] != "A":
+            return False
+        if not gga[6].isdigit() or int(gga[6]) <= 0:
+            return False
+        if not gga[1] or not rmc[1] or gga[1][:6] != rmc[1][:6]:
+            return False
+        if len(rmc[9]) != 6 or not rmc[9].isdigit():
+            return False
+
+        try:
+            lat = self.nmea_coordinate(gga[2], gga[3], 2)
+            lon = self.nmea_coordinate(gga[4], gga[5], 3)
+            if lat == 0.0 and lon == 0.0:
+                return False
+
+            altitude = float(gga[9]) if gga[9] else 0.0
+            satellites = int(gga[7]) if gga[7].isdigit() else 0
+            speed = float(rmc[7]) * 1.852 if rmc[7] else 0.0
+            course = float(rmc[8]) if rmc[8] else 0.0
+
+            day, month = int(rmc[9][:2]), int(rmc[9][2:4])
+            yy = int(rmc[9][4:6])
+            year = 2000 + yy if yy < 80 else 1900 + yy
+            hour = int(rmc[1][:2])
+            minute = int(rmc[1][2:4])
+            second = int(rmc[1][4:6])
+            if not (2022 <= year <= 2099 and 1 <= month <= 12 and 1 <= day <= 31
+                    and 0 <= hour <= 23 and 0 <= minute <= 59 and 0 <= second <= 59):
+                return False
+
+            stamp = "{:04d}{:02d}{:02d}{:02d}{:02d}{:02d}".format(
+                year, month, day, hour, minute, second)
+            self.point["date"] = "{:02d}{:02d}{:02d}".format(day, month, year % 100)
+            self.point["ts"] = "{:02d}{:02d}{:02d}.000".format(hour, minute, second)
+            self.point["lat"] = round(lat, 6)
+            self.point["lon"] = round(lon, 6)
+            self.point["alt"] = altitude
+            self.point["spd"] = round(speed)
+            self.point["dir"] = round(course)
+            self.point["sat"] = satellites
+            self.point["valid"] = True
+            self.sync_rtc(stamp)
+            print("GPS fix from NMEA:", self.point)
+            return True
+        except (ValueError, IndexError) as e:
+            print("NMEA parse error:", e)
+            return False
 
     def sync_rtc(self, stamp):
         if len(stamp) < 14 or not stamp[:14].isdigit():
