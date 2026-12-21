@@ -79,6 +79,7 @@ declare(strict_types=1);
             <div><span class="stat-label">Smer</span><span id="direction" class="stat-value">—</span></div>
         </div>
         <div><span class="stat-label">GSM bunka</span><span id="gsm" class="stat-value">—</span></div>
+        <div><span class="stat-label">Adresa bunky</span><span id="gsmAddress" class="stat-value">—</span></div>
         <div class="legend"><span><i style="background:#16a34a"></i>GPS fix</span><span><i style="background:#f59e0b"></i>Známá BTS</span></div>
         <div class="actions">
             <button id="follow" type="button">Sledovanie zapnuté</button>
@@ -109,6 +110,7 @@ declare(strict_types=1);
     const satellitesEl = document.getElementById('satellites');
     const directionEl = document.getElementById('direction');
     const gsmEl = document.getElementById('gsm');
+    const gsmAddressEl = document.getElementById('gsmAddress');
     const errorEl = document.getElementById('error');
     const followButton = document.getElementById('follow');
     const infoPanel = document.getElementById('infoPanel');
@@ -230,6 +232,12 @@ declare(strict_types=1);
             gsmEl.textContent = [gsm.mcc, gsm.mnc, gsm.lac, gsm.cellid]
                 .filter(v => v !== undefined && v !== null && String(v) !== '')
                 .join(' / ') || 'Bez údajov';
+            const btsAddress = data.gsm_position && data.gsm_position.address
+                ? String(data.gsm_position.address).trim()
+                : '';
+            gsmAddressEl.textContent = btsAddress && !/^no info$/i.test(btsAddress)
+                ? btsAddress
+                : '—';
 
             if (pos) {
                 speedEl.textContent = data.gps_valid ? Math.round(pos.speed) : '—';
