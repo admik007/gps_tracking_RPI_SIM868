@@ -7,13 +7,16 @@ from trackpoint import create
 class GPS:
     """SIM868 GNSS reader using the modem's existing UART0."""
 
-    POLL_INTERVAL_MS = 5000
+    NMEA_STALE_MS = 15000
     RTC_SYNC_INTERVAL_MS = 60 * 60 * 1000
 
     def __init__(self):
         self.point = create()
-        self.last_poll_ticks = None
         self.last_rtc_sync_ticks = None
+        self.last_fix_ticks = None
+        self.last_gga = None
+        self.last_rmc = None
+        self.last_nmea_epoch = None
         self.started = False
 
     def start(self):
@@ -78,32 +81,56 @@ class GPS:
         if not self.started:
             return self.point
 
-        # Drain the shared UART continuously so NMEA sentences are not lost
-        # between GPS polls. modem.py also captures NMEA while handling AT/TCP.
+        # UART is shared with AT commands and TCP. modem.py captures NMEA
+        # from every UART read; drain any bytes not consumed by those routines.
         try:
             modem.poll_uart()
-        except Exception as e:
-            print("SIM868 UART poll error:", e)
-
-        now = time.ticks_ms()
-        if (self.last_poll_ticks is not None and
-                time.ticks_diff(now, self.last_poll_ticks) < self.POLL_INTERVAL_MS):
-            return self.point
-        self.last_poll_ticks = now
-
-        try:
             nmea_data = modem.take_nmea_data()
-            nmea_text = nmea_data.decode("utf-8", "ignore")
-            self.point["valid"] = False
-            if nmea_text:
-                self.parse_nmea(nmea_text)
-            else:
-                print("SIM868 NMEA: no sentences received in poll window")
+            if nmea_data:
+                self._process_nmea(nmea_data.decode("utf-8", "ignore"))
         except Exception as e:
             print("SIM868 NMEA read error:", e)
+
+        # Keep the last known fix through short UART/poll timing gaps.
+        # Only mark it unavailable when no new valid fix arrives for 15 s.
+        if (self.last_fix_ticks is None or
+                time.ticks_diff(time.ticks_ms(), self.last_fix_ticks) >
+                self.NMEA_STALE_MS):
             self.point["valid"] = False
 
         return self.point
+
+    def _process_nmea(self, text):
+        for raw_line in text.splitlines():
+            line = raw_line.strip()
+            if not line.startswith("$") or "," not in line:
+                continue
+            fields = line.split(",")
+            sentence = fields[0][-3:]
+            if sentence == "GGA" and len(fields) >= 10:
+                self.last_gga = fields
+            elif sentence == "RMC" and len(fields) >= 10:
+                self.last_rmc = fields
+
+        # GGA and RMC may arrive in separate UART reads. Retain the latest
+        # sentence of each type and process them once their UTC seconds match.
+        if self.last_gga is None or self.last_rmc is None:
+            return
+        gga_time = self.last_gga[1]
+        rmc_time = self.last_rmc[1]
+        if not gga_time or not rmc_time or gga_time[:6] != rmc_time[:6]:
+            return
+
+        epoch = gga_time[:6]
+        if epoch == self.last_nmea_epoch:
+            return
+
+        self.last_nmea_epoch = epoch
+        # A complete, matching GGA/RMC epoch is authoritative. If it reports
+        # no fix, invalidate immediately; otherwise parse_nmea sets it valid.
+        self.point["valid"] = False
+        self.parse_nmea("$GPGGA," + ",".join(self.last_gga[1:]) +
+                        "\\n$GPRMC," + ",".join(self.last_rmc[1:]))
 
     def parse_cgnsinf(self, response):
         for line in response.splitlines():
@@ -214,6 +241,7 @@ class GPS:
             self.point["dir"] = round(course)
             self.point["sat"] = satellites
             self.point["valid"] = True
+            self.last_fix_ticks = time.ticks_ms()
             self.sync_rtc(stamp)
             print("GPS fix from NMEA:", self.point)
             return True
