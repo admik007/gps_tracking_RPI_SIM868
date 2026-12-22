@@ -4,7 +4,7 @@ from machine import WDT, Pin
 #####################  DEFINITION OF FUNCTIONS  #####################
 WD = False
 
-TIMEOUT = 1000
+TIMEOUT = 5000
 
 MQTT_HOST = config.MQTT_HOST
 MQTT_PORT = config.MQTT_PORT
@@ -482,8 +482,12 @@ def tcp_receive(timeout=5000):
 
 
 # SIM868 CONFIGURATION
-#sim_dtr = Pin(17, Pin.OUT)
-sim_pwr = Pin(14, Pin.OUT)
+# GP17 is shared with SD CS, but SD logging is disabled in config.py
+# for this test. DTR LOW wakes the SIM868 from sleep.
+sim_dtr = Pin(17, Pin.OUT, value=0)
+# GP14 is PWR: pulling it LOW shuts the module down.
+# Keep it HIGH to avoid an unintended shutdown during Pico boot.
+sim_pwr = Pin(14, Pin.OUT, value=1)
 uart_gsm_port = 0
 uart_gsm_baute = 115200
 gsm_module = machine.UART(uart_gsm_port, uart_gsm_baute)
@@ -491,11 +495,14 @@ TCP_RX_BUFFER = b''
 print(gsm_module)
 
 
-# POWER ON/OFF THE MODULE
+# WAKE THE MODULE
 def power_on_off():
- print('Power on')
+ print("Waking SIM868 via DTR (GP17 LOW)")
+ # Keep PWR high: GP14 LOW would shut the module down.
  sim_pwr.value(1)
- print('Done')
+ sim_dtr.value(0)
+ time.sleep(5)
+ print("DTR wake-up wait completed")
  
  # ============================================================
 # TIME MEASUREMENT HELPERS
