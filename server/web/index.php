@@ -184,7 +184,7 @@ else {
 }
 
 
-$count_sql = "SELECT COUNT(*) AS total FROM $MySQL_table WHERE devicerpi='$devicerpi_sql' AND ((time IS NOT NULL AND time >= '$day_utc_start_sql' AND time < '$day_utc_end_sql') OR (time IS NULL AND year = $year AND month = '".sprintf('%02d', $month)."' AND day = '".sprintf('%02d', $day)."'))";
+$count_sql = "SELECT COUNT(*) AS total FROM $MySQL_table WHERE devicerpi='$devicerpi_sql' AND ((NULLIF(time, '') IS NOT NULL AND time >= '$day_utc_start_sql' AND time < '$day_utc_end_sql') OR ((time IS NULL OR time = '') AND year = $year AND month = '".sprintf('%02d', $month)."' AND day = '".sprintf('%02d', $day)."'))";
 $gps_perf_t0 = microtime(true);
 $count_result = mysqli_query($spojenie,$count_sql);
 $gps_perf['count_query'] = microtime(true) - $gps_perf_t0;
@@ -228,21 +228,21 @@ $sql = "SELECT g.*, COALESCE(b.address, '- - -') AS bts_address
          AND b.mnc = g.mnc
          AND b.cellid = g.cellid
         WHERE g.devicerpi='$devicerpi_sql'
-          AND ((g.time IS NOT NULL AND g.time >= '$day_utc_start_sql' AND g.time < '$day_utc_end_sql')
-               OR (g.time IS NULL AND g.year = $year AND g.month = '".sprintf('%02d', $month)."' AND g.day = '".sprintf('%02d', $day)."'))
+          AND ((NULLIF(g.time, '') IS NOT NULL AND g.time >= '$day_utc_start_sql' AND g.time < '$day_utc_end_sql')
+               OR ((g.time IS NULL OR g.time = '') AND g.year = $year AND g.month = '".sprintf('%02d', $month)."' AND g.day = '".sprintf('%02d', $day)."'))
           AND (
                g.id MOD $step = 0
                OR g.id = (
                    SELECT g2.id
                    FROM $MySQL_table g2
                    WHERE g2.devicerpi='$devicerpi_sql'
-                     AND ((g2.time IS NOT NULL AND g2.time >= '$day_utc_start_sql' AND g2.time < '$day_utc_end_sql')
-                          OR (g2.time IS NULL AND g2.year = $year AND g2.month = '".sprintf('%02d', $month)."' AND g2.day = '".sprintf('%02d', $day)."'))
-                   ORDER BY COALESCE(NULLIF(g2.time, ''), CONCAT(g2.year, '-', LPAD(g2.month, 2, '0'), '-', LPAD(g2.day, 2, '0'), ' ', LPAD(g2.hour, 2, '0'), ':', LPAD(g2.minute, 2, '0'), ':', LPAD(g2.second, 2, '0'))) DESC, g2.id DESC
+                     AND ((NULLIF(g2.time, '') IS NOT NULL AND g2.time >= '$day_utc_start_sql' AND g2.time < '$day_utc_end_sql')
+                          OR ((g2.time IS NULL OR g2.time = '') AND g2.year = $year AND g2.month = '".sprintf('%02d', $month)."' AND g2.day = '".sprintf('%02d', $day)."'))
+                   ORDER BY COALESCE(CONVERT_TZ(STR_TO_DATE(SUBSTRING(REPLACE(REPLACE(NULLIF(g2.time, ''), 'T', ' '), 'Z', ''), 1, 19), '%Y-%m-%d %H:%i:%s'), 'UTC', 'Europe/Bratislava'), STR_TO_DATE(CONCAT(g2.year, '-', LPAD(g2.month, 2, '0'), '-', LPAD(g2.day, 2, '0'), ' ', LPAD(g2.hour, 2, '0'), ':', LPAD(g2.minute, 2, '0'), ':', LPAD(g2.second, 2, '0')), '%Y-%m-%d %H:%i:%s')) DESC, g2.id DESC
                    LIMIT 1
                )
           )
-        ORDER BY COALESCE(NULLIF(g.time, ''), CONCAT(g.year, '-', LPAD(g.month, 2, '0'), '-', LPAD(g.day, 2, '0'), ' ', LPAD(g.hour, 2, '0'), ':', LPAD(g.minute, 2, '0'), ':', LPAD(g.second, 2, '0'))) DESC, g.id DESC";
+        ORDER BY COALESCE(CONVERT_TZ(STR_TO_DATE(SUBSTRING(REPLACE(REPLACE(NULLIF(g.time, ''), 'T', ' '), 'Z', ''), 1, 19), '%Y-%m-%d %H:%i:%s'), 'UTC', 'Europe/Bratislava'), STR_TO_DATE(CONCAT(g.year, '-', LPAD(g.month, 2, '0'), '-', LPAD(g.day, 2, '0'), ' ', LPAD(g.hour, 2, '0'), ':', LPAD(g.minute, 2, '0'), ':', LPAD(g.second, 2, '0')), '%Y-%m-%d %H:%i:%s')) DESC, g.id DESC";
 $gps_perf_t0 = microtime(true);
 $tracking_list_db = mysqli_query($spojenie,$sql);
 $gps_perf['gps_query'] = microtime(true) - $gps_perf_t0;
@@ -303,14 +303,14 @@ if (!empty($gps_devices)) {
         SELECT devicerpi, DATE(CONVERT_TZ(time, 'UTC', 'Europe/Bratislava')) AS local_day
         FROM $MySQL_table
         WHERE devicerpi IN (" . implode(',', $quoted_devices) . ")
-          AND time IS NOT NULL
+          AND NULLIF(time, '') IS NOT NULL
           AND time >= '" . mysqli_real_escape_string($spojenie, $utc_month_start) . "'
           AND time < '" . mysqli_real_escape_string($spojenie, $utc_month_end) . "'
         UNION
         SELECT devicerpi, CONCAT(year, '-', LPAD(month, 2, '0'), '-', LPAD(day, 2, '0')) AS local_day
         FROM $MySQL_table
         WHERE devicerpi IN (" . implode(',', $quoted_devices) . ")
-          AND time IS NULL
+          AND (time IS NULL OR time = '')
           AND year = " . (int)$year . "
           AND month = '" . sprintf('%02d', (int)$month) . "'
     ) AS calendar_days
