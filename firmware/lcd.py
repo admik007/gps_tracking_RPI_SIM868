@@ -19,61 +19,92 @@ class LCD_1inch44(framebuf.FrameBuffer):
     def __init__(self):
         self.width = 128
         self.height = 128
-        self.cs = Pin(LCD_CS, Pin.OUT, value=1)
-        self.rst = Pin(LCD_RST, Pin.OUT, value=1)
-        self.dc = Pin(LCD_DC, Pin.OUT, value=1)
-        self.spi = SPI(1, baudrate=10_000_000, polarity=0, phase=0,
+        self.cs = Pin(LCD_CS, Pin.OUT)
+        self.rst = Pin(LCD_RST, Pin.OUT)
+        self.cs(1)
+        self.spi = SPI(1)
+        self.spi = SPI(1, 1000_000)
+        self.spi = SPI(1, 10000_000, polarity=0, phase=0,
                        sck=Pin(LCD_SCK), mosi=Pin(LCD_MOSI), miso=None)
-        self.buffer = bytearray(self.width * self.height * 2)
+        self.dc = Pin(LCD_DC, Pin.OUT)
+        self.dc(1)
+        self.buffer = bytearray(self.height * self.width * 2)
         super().__init__(self.buffer, self.width, self.height, framebuf.RGB565)
-        self.WHITE, self.BLACK = 0xFFFF, 0x0000
-        self.RED, self.GREEN, self.BLUE = 0xF800, 0x07E0, 0x001F
-        self.YELLOW, self.CYAN, self.GRAY = 0xFFE0, 0x07FF, 0x8410
-        self._init_display()
+        self.WHITE = 0xFFFF
+        self.BLACK = 0x0000
+        self.GREEN = 0x001F
+        self.RED = 0xF800
+        self.BLUE = 0x07E0
+        self.GBLUE = 0x07FF
+        self.YELLOW = 0xFFE0
+        self.CYAN = self.GBLUE
+        self.GRAY = 0x8410
+        self.init_display()
 
-    def _command(self, value):
-        self.cs(1); self.dc(0); self.cs(0)
-        self.spi.write(bytes((value,)))
+    def write_cmd(self, cmd):
+        self.cs(1)
+        self.dc(0)
+        self.cs(0)
+        self.spi.write(bytearray([cmd]))
         self.cs(1)
 
-    def _data(self, value):
-        self.cs(1); self.dc(1); self.cs(0)
-        self.spi.write(bytes((value & 0xFF,)))
+    def write_data(self, buf):
+        self.cs(1)
+        self.dc(1)
+        self.cs(0)
+        self.spi.write(bytearray([buf]))
         self.cs(1)
 
-    def _init_display(self):
-        self.rst(1); time.sleep_ms(5)
-        self.rst(0); time.sleep_ms(20)
-        self.rst(1); time.sleep_ms(120)
-        self._command(0x36); self._data(0x70)
-        self._command(0x3A); self._data(0x05)
-        init = (
-            (0xB1, (0x01, 0x2C, 0x2D)), (0xB2, (0x01, 0x2C, 0x2D)),
-            (0xB3, (0x01, 0x2C, 0x2D, 0x01, 0x2C, 0x2D)),
-            (0xB4, (0x07,)), (0xC0, (0xA2, 0x02, 0x84)),
-            (0xC1, (0xC5,)), (0xC2, (0x0A, 0x00)),
-            (0xC3, (0x8A, 0x2A)), (0xC4, (0x8A, 0xEE)),
-            (0xC5, (0x0E,)),
-            (0xE0, (0x0F, 0x1A, 0x0F, 0x18, 0x2F, 0x28, 0x20, 0x22,
-                    0x1F, 0x1B, 0x23, 0x37, 0x00, 0x07, 0x02, 0x10)),
-            (0xE1, (0x0F, 0x1B, 0x0F, 0x17, 0x33, 0x2C, 0x29, 0x2E,
-                    0x30, 0x30, 0x39, 0x3F, 0x00, 0x07, 0x03, 0x10)),
-            (0xF0, (0x01,)), (0xF6, (0x00,))
-        )
-        for command, values in init:
-            self._command(command)
-            for value in values:
-                self._data(value)
-        self._command(0x11); time.sleep_ms(120)
-        self._command(0x29)
+    def init_display(self):
+        self.rst(1)
+        self.rst(0)
+        self.rst(1)
+        self.write_cmd(0x36)
+        self.write_data(0x70)
+        self.write_cmd(0x3A)
+        self.write_data(0x05)
+        self.write_cmd(0xB1)
+        for value in (0x01, 0x2C, 0x2D): self.write_data(value)
+        self.write_cmd(0xB2)
+        for value in (0x01, 0x2C, 0x2D): self.write_data(value)
+        self.write_cmd(0xB3)
+        for value in (0x01, 0x2C, 0x2D, 0x01, 0x2C, 0x2D): self.write_data(value)
+        self.write_cmd(0xB4)
+        self.write_data(0x07)
+        self.write_cmd(0xC0)
+        for value in (0xA2, 0x02, 0x84): self.write_data(value)
+        self.write_cmd(0xC1)
+        self.write_data(0xC5)
+        self.write_cmd(0xC2)
+        for value in (0x0A, 0x00): self.write_data(value)
+        self.write_cmd(0xC3)
+        for value in (0x8A, 0x2A): self.write_data(value)
+        self.write_cmd(0xC4)
+        for value in (0x8A, 0xEE): self.write_data(value)
+        self.write_cmd(0xC5)
+        self.write_data(0x0E)
+        self.write_cmd(0xE0)
+        for value in (0x0F, 0x1A, 0x0F, 0x18, 0x2F, 0x28, 0x20, 0x22, 0x1F, 0x1B, 0x23, 0x37, 0x00, 0x07, 0x02, 0x10):
+            self.write_data(value)
+        self.write_cmd(0xE1)
+        for value in (0x0F, 0x1B, 0x0F, 0x17, 0x33, 0x2C, 0x29, 0x2E, 0x30, 0x30, 0x39, 0x3F, 0x00, 0x07, 0x03, 0x10):
+            self.write_data(value)
+        self.write_cmd(0xF0)
+        self.write_data(0x01)
+        self.write_cmd(0xF6)
+        self.write_data(0x00)
+        self.write_cmd(0x11)
+        self.write_cmd(0x29)
 
     def show(self):
-        self._command(0x2A)
-        for value in (0x00, 0x01, 0x00, 0x80): self._data(value)
-        self._command(0x2B)
-        for value in (0x00, 0x02, 0x00, 0x82): self._data(value)
-        self._command(0x2C)
-        self.cs(1); self.dc(1); self.cs(0)
+        self.write_cmd(0x2A)
+        for value in (0x00, 0x01, 0x00, 0x80): self.write_data(value)
+        self.write_cmd(0x2B)
+        for value in (0x00, 0x02, 0x00, 0x82): self.write_data(value)
+        self.write_cmd(0x2C)
+        self.cs(1)
+        self.dc(1)
+        self.cs(0)
         self.spi.write(self.buffer)
         self.cs(1)
 
