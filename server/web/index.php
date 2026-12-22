@@ -238,11 +238,11 @@ $sql = "SELECT g.*, COALESCE(b.address, '- - -') AS bts_address
                    WHERE g2.devicerpi='$devicerpi_sql'
                      AND ((g2.time IS NOT NULL AND g2.time >= '$day_utc_start_sql' AND g2.time < '$day_utc_end_sql')
                           OR (g2.time IS NULL AND g2.year = $year AND g2.month = '".sprintf('%02d', $month)."' AND g2.day = '".sprintf('%02d', $day)."'))
-                   ORDER BY COALESCE(g2.time, CONCAT(g2.year, '-', LPAD(g2.month, 2, '0'), '-', LPAD(g2.day, 2, '0'), ' ', LPAD(g2.hour, 2, '0'), ':', LPAD(g2.minute, 2, '0'), ':', LPAD(g2.second, 2, '0'))) DESC, g2.id DESC
+                   ORDER BY COALESCE(NULLIF(g2.time, ''), CONCAT(g2.year, '-', LPAD(g2.month, 2, '0'), '-', LPAD(g2.day, 2, '0'), ' ', LPAD(g2.hour, 2, '0'), ':', LPAD(g2.minute, 2, '0'), ':', LPAD(g2.second, 2, '0'))) DESC, g2.id DESC
                    LIMIT 1
                )
           )
-        ORDER BY COALESCE(g.time, CONCAT(g.year, '-', LPAD(g.month, 2, '0'), '-', LPAD(g.day, 2, '0'), ' ', LPAD(g.hour, 2, '0'), ':', LPAD(g.minute, 2, '0'), ':', LPAD(g.second, 2, '0'))) DESC, g.id DESC";
+        ORDER BY COALESCE(NULLIF(g.time, ''), CONCAT(g.year, '-', LPAD(g.month, 2, '0'), '-', LPAD(g.day, 2, '0'), ' ', LPAD(g.hour, 2, '0'), ':', LPAD(g.minute, 2, '0'), ':', LPAD(g.second, 2, '0'))) DESC, g.id DESC";
 $gps_perf_t0 = microtime(true);
 $tracking_list_db = mysqli_query($spojenie,$sql);
 $gps_perf['gps_query'] = microtime(true) - $gps_perf_t0;
