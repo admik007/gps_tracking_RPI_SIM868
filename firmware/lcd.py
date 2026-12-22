@@ -153,43 +153,46 @@ class GPSStatusLCD:
         if data_state:
             self.data_state = data_state
 
-        # Header is kept on its own row to prevent text overlap.
-        d.text("GPS TRACKER", 30, 1, d.WHITE)
-        d.hline(0, 11, 128, d.WHITE)
+        # Row 1: UTC clock
+        clock = "--:--:--"
+        if rtc_now and len(rtc_now) >= 19:
+            clock = rtc_now[11:19]
+        d.text("UTC " + clock, 2, 1, d.WHITE)
+        d.hline(0, 12, 128, d.WHITE)
 
+        # Rows 2-4: GPS coordinates and fix details
         lat = "{:.6f}".format(point.get("lat", 0.0)) if gps_valid else "--"
         lon = "{:.6f}".format(point.get("lon", 0.0)) if gps_valid else "--"
-        d.text("LAT " + self._short(lat, 12), 2, 14, d.WHITE)
-        d.text("LON " + self._short(lon, 12), 2, 25, d.WHITE)
+        d.text("LAT: " + self._short(lat, 12), 0, 15, d.WHITE)
+        d.text("LON: " + self._short(lon, 12), 0, 26, d.WHITE)
 
-        alt = "{:.1f}m".format(point.get("alt", 0.0)) if gps_valid else "--"
-        d.text("ALT " + self._short(alt, 8), 2, 37, d.WHITE)
-        d.text("SAT " + self._short(self._value(point, "sat", "0"), 3), 70, 37, d.WHITE)
+        alt = str(int(round(point.get("alt", 0.0)))) if gps_valid else "--"
+        sat = self._value(point, "sat", "0") if gps_valid else "--"
+        d.text("ALT: " + self._short(alt, 4) +
+               " SAT: " + self._short(sat, 2), 0, 37, d.WHITE)
+        d.hline(0, 49, 128, d.WHITE)
 
-        # Only GPS fix state uses a status color.
-        d.text("GPS FIX" if gps_valid else "GPS NO FIX", 2, 49,
-               d.GREEN if gps_valid else d.RED)
-
+        # Rows 5-7: GSM cell information
         mcc = self._value(network_info, "mcc")
         mnc = self._value(network_info, "mnc")
         lac = self._value(network_info, "lac")
         cellid = self._value(network_info, "cellid")
         csq = self._value(network_info, "csq", "0")
-        d.hline(0, 60, 128, d.WHITE)
-        d.text("MCC/MNC " + mcc + "/" + mnc, 2, 63, d.WHITE)
-        d.text("LAC " + self._short(lac, 8), 2, 75, d.WHITE)
-        d.text("CELL " + self._short(cellid, 10), 2, 87, d.WHITE)
-        d.text("CSQ " + self._short(csq, 3), 75, 75, d.WHITE)
+        d.text("MCC MNC: " + mcc + " " + mnc, 0, 52, d.WHITE)
+        d.text("LAC: " + self._short(lac, 3) +
+               " CSQ: " + self._short(csq, 2), 0, 63, d.WHITE)
+        d.text("CellID: " + self._short(cellid, 8), 0, 74, d.WHITE)
+        d.hline(0, 86, 128, d.WHITE)
 
-        clock = "--:--:--"
-        if rtc_now and len(rtc_now) >= 19:
-            clock = rtc_now[11:19]
-        d.hline(0, 99, 128, d.WHITE)
-        d.text("UTC " + clock, 2, 102, d.WHITE)
-        # Bottom status row: labels only; color indicates the current state.
+        # Row 8: service status; GPS fix is shown by its color.
         gprs_ok = str(network_info.get("cgatt", "0")) == "1"
-        d.text("GPRS", 0, 115, d.GREEN if gprs_ok else d.RED)
-        d.text("MQTT", 43, 115, d.GREEN if mqtt_ok else d.RED)
-        d.text("SEND", 86, 115,
-               d.GREEN if self.data_state == "SENT" else d.RED)
+        d.text("GPRS", 0, 89, d.GREEN if gprs_ok else d.RED)
+        d.text("GPS", 43, 89, d.GREEN if gps_valid else d.RED)
+        d.text("MQTT", 86, 89, d.GREEN if mqtt_ok else d.RED)
+
+        # Row 9: last data transmission state
+        send_color = d.GREEN if self.data_state == "SENT" else d.RED
+        if self.data_state == "SENDING":
+            send_color = d.YELLOW
+        d.text("SEND", 0, 101, send_color)
         d.show()
