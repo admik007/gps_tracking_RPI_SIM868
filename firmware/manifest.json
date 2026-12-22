@@ -2,7 +2,7 @@
   "version": "20261222-sim868-dtr-wakeup-v1",
   "files": {
     "app.py": "9e7a69d9d2a048101c7657f8689807b73dd90387f9473529a402d892b599d38a",
-    "lcd.py": "893f25780d407019edcfaba78c0e0f360c4a6c1262df604d3a18958aec9b7794",
+    "lcd.py": "b60fec9da203ae097092548e3412607acdd0abcb90e378d6d07cabc3268e03b9",
     "gps.py": "841e41eb6f8ad683cf33bc1197866206c412ad97bf63b237db9af28ecd092b7d",
     "logger.py": "a75c89f1abc8f830ae6b138bd3559b41b0641ef83028c922201db36a9b77dca4",
     "modem.py": "b4daee5fcce55ef3cfe692fb7382a363d0262395f0522bb84b8517686e404baf",
