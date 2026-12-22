@@ -186,13 +186,10 @@ class GPSStatusLCD:
             clock = rtc_now[11:19]
         d.hline(0, 99, 128, d.WHITE)
         d.text("UTC " + clock, 2, 102, d.WHITE)
-        # Bottom status row: green means OK, red means unavailable/failed.
+        # Bottom status row: labels only; color indicates the current state.
         gprs_ok = str(network_info.get("cgatt", "0")) == "1"
-        send_ok = self.data_state == "SENT"
-        d.text("GPRS " + ("OK" if gprs_ok else "NO"),
-               0, 115, d.GREEN if gprs_ok else d.RED)
-        d.text("MQTT " + ("OK" if mqtt_ok else "NO"),
-               43, 115, d.GREEN if mqtt_ok else d.RED)
-        d.text("SEND " + ("OK" if send_ok else "NO"),
-               86, 115, d.GREEN if send_ok else d.RED)
+        d.text("GPRS", 0, 115, d.GREEN if gprs_ok else d.RED)
+        d.text("MQTT", 43, 115, d.GREEN if mqtt_ok else d.RED)
+        d.text("SEND", 86, 115,
+               d.GREEN if self.data_state == "SENT" else d.RED)
         d.show()
