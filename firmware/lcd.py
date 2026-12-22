@@ -164,12 +164,11 @@ class GPSStatusLCD:
 
         alt = "{:.1f}m".format(point.get("alt", 0.0)) if gps_valid else "--"
         d.text("ALT " + self._short(alt, 8), 2, 37, d.WHITE)
-        d.text("SAT " + self._short(self._value(point, "sat", "0"), 3), 78, 37, d.WHITE)
+        d.text("SAT " + self._short(self._value(point, "sat", "0"), 3), 70, 37, d.WHITE)
 
         # Only GPS fix state uses a status color.
         d.text("GPS FIX" if gps_valid else "GPS NO FIX", 2, 49,
                d.GREEN if gps_valid else d.RED)
-        d.text("MQTT OK" if mqtt_ok else "MQTT --", 78, 49, d.WHITE)
 
         mcc = self._value(network_info, "mcc")
         mnc = self._value(network_info, "mnc")
@@ -180,12 +179,20 @@ class GPSStatusLCD:
         d.text("MCC/MNC " + mcc + "/" + mnc, 2, 63, d.WHITE)
         d.text("LAC " + self._short(lac, 8), 2, 75, d.WHITE)
         d.text("CELL " + self._short(cellid, 10), 2, 87, d.WHITE)
-        d.text("CSQ " + self._short(csq, 3), 83, 87, d.WHITE)
+        d.text("CSQ " + self._short(csq, 3), 75, 75, d.WHITE)
 
         clock = "--:--:--"
         if rtc_now and len(rtc_now) >= 19:
             clock = rtc_now[11:19]
         d.hline(0, 99, 128, d.WHITE)
         d.text("UTC " + clock, 2, 102, d.WHITE)
-        d.text("DATA " + self._short(self.data_state, 10), 2, 115, d.WHITE)
+        # Bottom status row: green means OK, red means unavailable/failed.
+        gprs_ok = str(network_info.get("cgatt", "0")) == "1"
+        send_ok = self.data_state == "SENT"
+        d.text("GPRS " + ("OK" if gprs_ok else "NO"),
+               0, 115, d.GREEN if gprs_ok else d.RED)
+        d.text("MQTT " + ("OK" if mqtt_ok else "NO"),
+               43, 115, d.GREEN if mqtt_ok else d.RED)
+        d.text("SEND " + ("OK" if send_ok else "NO"),
+               86, 115, d.GREEN if send_ok else d.RED)
         d.show()
