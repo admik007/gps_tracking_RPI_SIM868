@@ -23,8 +23,19 @@ class GPS:
             if "OK" not in text:
                 print("SIM868 GNSS power-on failed:", text)
                 return False
+
+            # CGNSINF is unreliable on the installed SIM868 GNSS firmware.
+            # Enable the continuous NMEA stream and parse GGA/RMC directly.
+            nmea_response = modem.send_at_get_response(
+                "AT+CGNSTST=1", "OK", 5000
+            )
+            nmea_text = nmea_response.decode("utf-8", "ignore")
+            if "OK" not in nmea_text:
+                print("SIM868 NMEA stream could not be enabled:", nmea_text)
+                return False
+
             self.started = True
-            print("SIM868 GNSS enabled")
+            print("SIM868 GNSS enabled; continuous NMEA stream active")
             return True
         except Exception as e:
             print("SIM868 GNSS start error:", e)
@@ -66,38 +77,32 @@ class GPS:
     def read(self):
         if not self.started:
             return self.point
+
+        # Drain the shared UART continuously so NMEA sentences are not lost
+        # between GPS polls. modem.py also captures NMEA while handling AT/TCP.
+        try:
+            modem.poll_uart()
+        except Exception as e:
+            print("SIM868 UART poll error:", e)
+
         now = time.ticks_ms()
         if (self.last_poll_ticks is not None and
                 time.ticks_diff(now, self.last_poll_ticks) < self.POLL_INTERVAL_MS):
             return self.point
         self.last_poll_ticks = now
-        response_text = ""
+
         try:
-            response = modem.send_at_get_response("AT+CGNSINF", "OK", 3500)
-            response_text = response.decode("utf-8", "ignore")
-            self.parse_cgnsinf(response_text)
+            nmea_data = modem.take_nmea_data()
+            nmea_text = nmea_data.decode("utf-8", "ignore")
+            self.point["valid"] = False
+            if nmea_text:
+                self.parse_nmea(nmea_text)
+            else:
+                print("SIM868 NMEA: no sentences received in poll window")
         except Exception as e:
-            print("SIM868 GNSS read error:", e)
+            print("SIM868 NMEA read error:", e)
             self.point["valid"] = False
 
-        # On some SIM868 firmware CGNSINF reports fix=0 while NMEA is valid.
-        # Collect NMEA sentences already buffered or arriving immediately after
-        # the AT response, then use a matching valid GGA + RMC pair.
-        if not self.point["valid"]:
-            nmea_text = response_text
-            try:
-                uart = modem.gsm_module
-                start = time.ticks_ms()
-                while time.ticks_diff(time.ticks_ms(), start) < 1800:
-                    if uart.any():
-                        chunk = uart.read()
-                        if chunk:
-                            nmea_text += chunk.decode("utf-8", "ignore")
-                    else:
-                        time.sleep_ms(10)
-                self.parse_nmea(nmea_text)
-            except Exception as e:
-                print("SIM868 NMEA read error:", e)
         return self.point
 
     def parse_cgnsinf(self, response):
