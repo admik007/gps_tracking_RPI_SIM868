@@ -123,9 +123,9 @@ class GPSStatusLCD:
     def _draw_startup(self):
         d = self.lcd
         d.fill(d.BLACK)
-        d.text("GPS TRACKER", 8, 8, d.WHITE)
-        d.text("LCD INITIALIZED", 8, 30, d.GREEN)
-        d.text("SIM868", 8, 48, d.CYAN)
+        d.text("GPS TRACKER", 30, 8, d.WHITE)
+        d.text("LCD INITIALIZED", 16, 34, d.WHITE)
+        d.text("SIM868", 44, 54, d.WHITE)
         d.show()
 
     @staticmethod
@@ -153,40 +153,39 @@ class GPSStatusLCD:
         if data_state:
             self.data_state = data_state
 
-        d.text("GPS TRACKER", 2, 1, d.WHITE)
-        d.text("MQTT:OK" if mqtt_ok else "MQTT:--", 76, 1,
-               d.GREEN if mqtt_ok else d.RED)
-        d.hline(0, 11, 128, d.GRAY)
+        # Header is kept on its own row to prevent text overlap.
+        d.text("GPS TRACKER", 30, 1, d.WHITE)
+        d.hline(0, 11, 128, d.WHITE)
+
         lat = "{:.6f}".format(point.get("lat", 0.0)) if gps_valid else "--"
         lon = "{:.6f}".format(point.get("lon", 0.0)) if gps_valid else "--"
-        d.text("LAT " + self._short(lat, 12), 2, 14,
-               d.GREEN if gps_valid else d.YELLOW)
-        d.text("LON " + self._short(lon, 12), 2, 25,
-               d.GREEN if gps_valid else d.YELLOW)
+        d.text("LAT " + self._short(lat, 12), 2, 14, d.WHITE)
+        d.text("LON " + self._short(lon, 12), 2, 25, d.WHITE)
+
         alt = "{:.1f}m".format(point.get("alt", 0.0)) if gps_valid else "--"
         d.text("ALT " + self._short(alt, 8), 2, 37, d.WHITE)
         d.text("SAT " + self._short(self._value(point, "sat", "0"), 3), 78, 37, d.WHITE)
+
+        # Only GPS fix state uses a status color.
         d.text("GPS FIX" if gps_valid else "GPS NO FIX", 2, 49,
                d.GREEN if gps_valid else d.RED)
+        d.text("MQTT OK" if mqtt_ok else "MQTT --", 78, 49, d.WHITE)
+
         mcc = self._value(network_info, "mcc")
         mnc = self._value(network_info, "mnc")
         lac = self._value(network_info, "lac")
         cellid = self._value(network_info, "cellid")
         csq = self._value(network_info, "csq", "0")
-        d.hline(0, 60, 128, d.GRAY)
-        d.text("MCC/MNC " + mcc + "/" + mnc, 2, 63, d.CYAN)
+        d.hline(0, 60, 128, d.WHITE)
+        d.text("MCC/MNC " + mcc + "/" + mnc, 2, 63, d.WHITE)
         d.text("LAC " + self._short(lac, 8), 2, 75, d.WHITE)
         d.text("CELL " + self._short(cellid, 10), 2, 87, d.WHITE)
-        d.text("CSQ " + self._short(csq, 3), 83, 87, d.YELLOW)
+        d.text("CSQ " + self._short(csq, 3), 83, 87, d.WHITE)
+
         clock = "--:--:--"
         if rtc_now and len(rtc_now) >= 19:
             clock = rtc_now[11:19]
-        d.hline(0, 99, 128, d.GRAY)
+        d.hline(0, 99, 128, d.WHITE)
         d.text("UTC " + clock, 2, 102, d.WHITE)
-        state = self.data_state
-        if state == "SENT": color = d.GREEN
-        elif state in ("ERROR", "OFFLINE"): color = d.RED
-        elif state == "SENDING": color = d.YELLOW
-        else: color = d.CYAN
-        d.text("DATA " + self._short(state, 10), 2, 115, color)
+        d.text("DATA " + self._short(self.data_state, 10), 2, 115, d.WHITE)
         d.show()
