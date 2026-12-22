@@ -126,11 +126,22 @@ class GPS:
             return
 
         self.last_nmea_epoch = epoch
-        # A complete, matching GGA/RMC epoch is authoritative. If it reports
-        # no fix, invalidate immediately; otherwise parse_nmea sets it valid.
-        self.point["valid"] = False
-        self.parse_nmea("$GPGGA," + ",".join(self.last_gga[1:]) +
-                        "\\n$GPRMC," + ",".join(self.last_rmc[1:]))
+
+        # Explicit no-fix reports are authoritative. For malformed or
+        # incomplete data, keep the previous fix until the stale timeout.
+        gga_quality = self.last_gga[6].strip()
+        rmc_status = self.last_rmc[2].strip()
+        if gga_quality == "0" or rmc_status == "V":
+            self.point["valid"] = False
+            return
+
+        # Join the two NMEA sentences with a real newline so splitlines()
+        # in parse_nmea() can process both sentences independently.
+        nmea_text = (
+            "$GPGGA," + ",".join(self.last_gga[1:]) +
+            "\n$GPRMC," + ",".join(self.last_rmc[1:])
+        )
+        self.parse_nmea(nmea_text)
 
     def parse_cgnsinf(self, response):
         for line in response.splitlines():
