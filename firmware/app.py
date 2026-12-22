@@ -178,7 +178,17 @@ def run():
     
     # Start GNSS even if GSM registration / GPRS initialization failed.
     gps.start()
-    
+
+    # Optional Waveshare Pico-LCD-1.44 status display (SPI1, GP8-GP13).
+    lcd = None
+    lcd_data_state = "WAITING"
+    try:
+        from lcd import GPSStatusLCD
+        lcd = GPSStatusLCD()
+        print("GPS status LCD initialized")
+    except Exception as e:
+        print("GPS status LCD unavailable:", e)
+
     # =========================
     # TIMERS
     # =========================
@@ -350,12 +360,14 @@ def run():
             message = json.dumps(payload)
     
             try:
+                lcd_data_state = "SENDING"
                 result = mqtt.mqtt_publish(
                     "gps/" + mqtt.CLIENT_ID + "/location",
                     message
                 )
     
                 if result:
+                    lcd_data_state = "SENT"
                     last_publish = time.time()
                     last_mqtt_success = time.time()
     
@@ -401,6 +413,7 @@ def run():
                             print("Flash pending batch error:", e)
     
                 else:
+                    lcd_data_state = "ERROR"
                     print("MQTT lost")
                     mqtt_ok = False
     
@@ -413,6 +426,7 @@ def run():
                             print("Pending write error:", e)
     
             except Exception as e:
+                lcd_data_state = "ERROR"
                 print("MQTT publish error:", e)
                 mqtt_ok = False
     
@@ -723,6 +737,20 @@ def run():
             time.sleep(1)
             machine.reset()
     
+        # Refresh the optional LCD independently of GPS/MQTT timing.
+        if lcd is not None:
+            try:
+                lcd.update(
+                    point=point,
+                    network_info=network_info,
+                    rtc_now=rtc_now,
+                    mqtt_ok=mqtt_ok,
+                    data_state=lcd_data_state
+                )
+            except Exception as e:
+                print("LCD update error:", e)
+                lcd = None
+
         # =====================================================
         # SMALL DELAY
         # =====================================================
