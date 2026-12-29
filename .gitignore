@@ -5,5 +5,5 @@ server/web/export.php
 server/web/get_url.txt
 server/web/osm_min_max.php
 server/web/osm_month.php
-server/mqtt_db_connect.conf
+server/mqtt_gps_connect.conf
 GIT.sh
